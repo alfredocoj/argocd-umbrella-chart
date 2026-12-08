@@ -1,0 +1,319 @@
+# ---------------------------------------------------------------------------
+# Switch an app on by setting `enabled: true`, commit and push. That is all.
+# Lower `wave` syncs first. Network values must match the Ansible repository.
+# ---------------------------------------------------------------------------
+repoURL: https://github.com/alfredocoj/argocd-umbrella-chart.git
+targetRevision: main
+argocdNamespace: argo-cd
+
+apps:
+  # --- core (managed by default) --------------------------------------------
+  argo-cd:
+    enabled: true
+    # After traefik: its Ingress is only Healthy once a controller serves it.
+    wave: 1
+    namespace: argo-cd
+    path: charts/argo-cd
+    valueFiles: [values.yaml, values-lab.yaml]
+    prune: false
+
+  # Installed first by Ansible (a CNI must exist); adopted here for upgrades.
+  # Keep in step with ansible/roles/cilium/templates/values.yaml.j2.
+  cilium:
+    enabled: true
+    wave: -1
+    namespace: kube-system
+    repo: https://helm.cilium.io/
+    chart: cilium
+    version: 1.17.2
+    prune: false
+    ignoreDifferences:
+      - { group: "", kind: Secret, name: cilium-ca, jsonPointers: [/data] }
+      - { group: "", kind: Secret, name: hubble-server-certs, jsonPointers: [/data] }
+      - { group: "", kind: Secret, name: hubble-relay-client-certs, jsonPointers: [/data] }
+    values:
+      kubeProxyReplacement: true
+      k8sServiceHost: 192.168.1.51
+      k8sServicePort: 6443
+      routingMode: tunnel
+      tunnelProtocol: vxlan
+      ipam:
+        mode: cluster-pool
+        operator:
+          clusterPoolIPv4PodCIDRList: [10.42.0.0/16]
+          clusterPoolIPv4MaskSize: 24
+      l2announcements: { enabled: true }
+      externalIPs: { enabled: true }
+      hubble:
+        enabled: true
+        relay: { enabled: true }
+        ui: { enabled: true }
+        metrics: { enableOpenMetrics: true }
+      bpf: { preallocateMaps: false }
+      resources:
+        requests: { cpu: 50m, memory: 96Mi }
+        limits: { memory: 320Mi }
+      operator:
+        replicas: 1
+        resources:
+          requests: { cpu: 20m, memory: 64Mi }
+          limits: { memory: 192Mi }
+
+  cert-manager:
+    enabled: true
+    wave: 0
+    namespace: cert-manager
+    repo: https://charts.jetstack.io
+    chart: cert-manager
+    version: v1.17.1
+    values:
+      crds: { enabled: true }
+
+  external-secrets:
+    enabled: true
+    wave: 0
+    namespace: external-secrets
+    repo: https://charts.external-secrets.io
+    chart: external-secrets
+    version: 0.14.2
+    values:
+      installCRDs: true
+
+  traefik:
+    enabled: true
+    wave: 0
+    namespace: platform
+    repo: https://traefik.github.io/charts
+    chart: traefik
+    version: 34.1.0
+    values:
+      ingressClass: { enabled: true, isDefaultClass: true }
+      ports:
+        web:
+          redirections:
+            entryPoint: { to: websecure, scheme: https }
+      service:
+        type: LoadBalancer
+        annotations:
+          io.cilium/lb-ipam-ips: 192.168.1.60
+      providers:
+        kubernetesCRD: { allowCrossNamespace: true }
+      resources:
+        requests: { cpu: 50m, memory: 64Mi }
+        limits: { memory: 256Mi }
+
+  cert-manager-config:
+    enabled: true
+    wave: 1
+    namespace: cert-manager
+    path: manifests/cert-manager-config
+
+  external-secrets-store:
+    enabled: true
+    wave: 1
+    namespace: external-secrets
+    path: manifests/external-secrets-store
+
+  platform-config:
+    enabled: true
+    wave: 1
+    namespace: platform
+    path: manifests/platform-config
+
+  headlamp:
+    enabled: true
+    wave: 2
+    namespace: headlamp
+    repo: https://kubernetes-sigs.github.io/headlamp/
+    chart: headlamp
+    version: 0.30.1
+    values:
+      clusterRoleBinding: { create: false }
+      ingress:
+        enabled: true
+        ingressClassName: traefik
+        annotations:
+          cert-manager.io/cluster-issuer: lab-ca
+        hosts:
+          - host: headlamp.lab.internal
+            paths: [{ path: /, type: Prefix }]
+        tls:
+          - hosts: [headlamp.lab.internal]
+            secretName: headlamp-tls
+      resources:
+        requests: { cpu: 20m, memory: 64Mi }
+        limits: { memory: 256Mi }
+
+  headlamp-rbac:
+    enabled: true
+    wave: 2
+    namespace: headlamp
+    path: manifests/headlamp
+
+  observability-config:
+    enabled: true
+    wave: 2
+    namespace: observability
+    path: manifests/observability-config
+
+  monitoring:
+    enabled: true
+    wave: 3
+    namespace: observability
+    repo: https://victoriametrics.github.io/helm-charts
+    chart: victoria-metrics-k8s-stack
+    version: 0.38.0
+    ignoreDifferences:
+      # Self-signed webhook certificate is regenerated on every render.
+      - { group: "", kind: Secret, name: monitoring-victoria-metrics-operator-validation, jsonPointers: [/data] }
+      - group: admissionregistration.k8s.io
+        kind: ValidatingWebhookConfiguration
+        name: monitoring-victoria-metrics-operator-admission
+        jqPathExpressions: [".webhooks[]?.clientConfig.caBundle"]
+    values:
+      vmsingle:
+        spec:
+          retentionPeriod: 15d
+          storage:
+            accessModes: [ReadWriteOnce]
+            resources: { requests: { storage: 8Gi } }
+      grafana:
+        enabled: true
+        admin:
+          existingSecret: grafana-admin
+          userKey: admin-user
+          passwordKey: admin-password
+        ingress:
+          enabled: true
+          ingressClassName: traefik
+          annotations:
+            cert-manager.io/cluster-issuer: lab-ca
+          hosts: [grafana.lab.internal]
+          tls:
+            - hosts: [grafana.lab.internal]
+              secretName: grafana-tls
+
+  kyverno:
+    enabled: true
+    wave: 2
+    namespace: kyverno
+    repo: https://kyverno.github.io/kyverno
+    chart: kyverno
+    version: 3.4.1
+    values:
+      crds: { migration: { enabled: false } }
+      features: { policyExceptions: { enabled: true, namespace: kyverno } }
+
+  # --- opt-in ----------------------------------------------------------------
+  # Read manifests/kyverno-policies first: some rules ENFORCE on every
+  # namespace except kube-system and can block other workloads.
+  kyverno-policies:
+    enabled: false
+    wave: 4
+    namespace: kyverno
+    path: manifests/kyverno-policies
+
+  # NFS export lives on the hypervisor. Needed by minio.
+  nfs-provisioner:
+    enabled: false
+    wave: 3
+    namespace: nfs-provisioner
+    repo: https://kubernetes-sigs.github.io/nfs-subdir-external-provisioner
+    chart: nfs-subdir-external-provisioner
+    version: 4.0.18
+    values:
+      nfs: { server: 192.168.1.50, path: /srv/nfs/k8s }
+      storageClass: { name: nfs-rwx, defaultClass: false, archiveOnDelete: true }
+
+  minio:                 # needs nfs-provisioner and data (for the secret)
+    enabled: false
+    wave: 4
+    namespace: data
+    repo: https://charts.min.io/
+    chart: minio
+    version: 5.4.0
+    values:
+      mode: standalone
+      replicas: 1
+      image: { repository: quay.io/minio/minio, tag: RELEASE.2025-02-07T23-21-09Z }
+      existingSecret: minio-root
+      persistence: { enabled: true, storageClass: nfs-rwx, size: 50Gi }
+      resources:
+        requests: { cpu: 50m, memory: 256Mi }
+        limits: { memory: 512Mi }
+      buckets:
+        - { name: demo-uploads, policy: none, purge: false }
+        - { name: backups, policy: none, purge: false }
+
+  opencost:              # needs monitoring
+    enabled: false
+    wave: 4
+    namespace: observability
+    repo: https://opencost.github.io/opencost-helm-chart
+    chart: opencost
+    version: 1.42.2
+    values:
+      opencost:
+        exporter: { defaultClusterId: lab }
+        prometheus:
+          internal:
+            enabled: true
+            namespaceName: observability
+            serviceName: vmsingle-monitoring-victoria-metrics-k8s-stack
+            port: 8429
+
+  cnpg-operator:         # needed by data and identity
+    enabled: false
+    wave: 2
+    namespace: cnpg-system
+    repo: https://cloudnative-pg.github.io/charts
+    chart: cloudnative-pg
+    version: 0.24.0
+    releaseName: cnpg
+
+  strimzi-operator:      # needed by kafka
+    enabled: false
+    wave: 2
+    namespace: strimzi
+    repo: https://strimzi.io/charts
+    chart: strimzi-kafka-operator
+    version: 0.46.0
+    releaseName: strimzi
+    values:
+      watchNamespaces: [data]
+
+  data:                  # Postgres, Valkey, ElasticMQ; needs cnpg-operator
+    enabled: false
+    wave: 3
+    namespace: data
+    path: manifests/data
+
+  messaging:             # Mailpit, ntfy
+    enabled: false
+    wave: 4
+    namespace: messaging
+    path: manifests/messaging
+
+  kafka:                 # needs strimzi-operator
+    enabled: false
+    wave: 5
+    namespace: data
+    path: manifests/kafka
+
+  identity:              # Keycloak; needs cnpg-operator
+    enabled: false
+    wave: 5
+    namespace: identity
+    path: manifests/identity
+
+  ai:                    # LiteLLM -> Jetson; needs data
+    enabled: false
+    wave: 6
+    namespace: ai
+    path: manifests/ai
+
+  demo:
+    enabled: false
+    wave: 6
+    namespace: apps-demo
+    path: manifests/demo

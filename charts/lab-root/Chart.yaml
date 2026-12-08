@@ -1,0 +1,4 @@
+apiVersion: v2
+name: lab-root
+description: App-of-apps for the home lab
+version: 1.0.0

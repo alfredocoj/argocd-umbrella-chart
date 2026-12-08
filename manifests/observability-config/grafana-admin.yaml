@@ -1,0 +1,20 @@
+# Grafana admin credentials, sourced from the lab-secrets Secret.
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: grafana-admin
+  namespace: observability
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: lab-store
+    kind: ClusterSecretStore
+  target:
+    name: grafana-admin
+    template:
+      data:
+        admin-user: admin
+        admin-password: "{{ .grafana_admin_password }}"
+  data:
+    - secretKey: grafana_admin_password
+      remoteRef: { key: lab-secrets, property: grafana_admin_password }
