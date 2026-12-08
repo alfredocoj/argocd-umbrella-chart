@@ -87,3 +87,20 @@ helm uninstall argo-cd --namespace argo-cd
 
 # Reference
 [Setting up Argo CD with Helm](https://www.arthurkoziel.com/setting-up-argocd-with-helm/)
+
+## Home lab (`charts/lab-root`)
+
+A second app-of-apps for the k3s home lab. It is independent of `charts/root-app`.
+
+- Argo CD is `charts/argo-cd` with `values.yaml` plus `values-lab.yaml`, in the `argo-cd` namespace.
+- Every service is listed in `charts/lab-root/values.yaml`. Set `enabled: true`, commit and push.
+- `manifests/` holds the plain Kubernetes manifests used by those apps.
+- The `argo-cd` chart dependency is now 7.8.13, which also applies to `charts/root-app` users.
+
+The lab's Ansible repository bootstraps it. To do it by hand:
+
+```
+helm dependency build charts/argo-cd
+helm upgrade --install argo-cd charts/argo-cd -n argo-cd --create-namespace -f charts/argo-cd/values.yaml -f charts/argo-cd/values-lab.yaml
+helm template lab-root charts/lab-root --show-only templates/root.yaml | kubectl apply -f -
+```
