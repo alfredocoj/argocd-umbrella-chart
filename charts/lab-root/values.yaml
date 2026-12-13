@@ -312,6 +312,12 @@ apps:
     namespace: ai
     path: manifests/ai
 
+  assistant:             # Open WebUI + RAG; models on the Jetson
+    enabled: true
+    wave: 4
+    namespace: assistant
+    path: manifests/assistant
+
   demo:
     enabled: false
     wave: 6

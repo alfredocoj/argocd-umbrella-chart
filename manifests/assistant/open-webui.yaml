@@ -1,0 +1,76 @@
+# Chat and RAG UI. Models and embeddings run on the Jetson (Ollama).
+# SQLite and Chroma live on local-path: do not move them to NFS.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: open-webui-data
+  namespace: assistant
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: { requests: { storage: 10Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: open-webui
+  namespace: assistant
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: open-webui }
+  template:
+    metadata:
+      labels: { app: open-webui }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: open-webui
+          image: ghcr.io/open-webui/open-webui:v0.14.0
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - { name: OLLAMA_BASE_URL, value: "http://192.168.1.70:11434" }
+            - { name: ENABLE_OPENAI_API, value: "false" }
+            - { name: ENABLE_SIGNUP, value: "false" }
+            - { name: DEFAULT_USER_ROLE, value: pending }
+            # Settings come from git, not from the database.
+            - { name: ENABLE_PERSISTENT_CONFIG, value: "false" }
+            - { name: RAG_EMBEDDING_ENGINE, value: ollama }
+            - { name: RAG_EMBEDDING_MODEL, value: nomic-embed-text }
+            - { name: RAG_OLLAMA_BASE_URL, value: "http://192.168.1.70:11434" }
+            - { name: ENABLE_API_KEYS, value: "true" }
+            - { name: OFFLINE_MODE, value: "true" }
+            - { name: WEBUI_URL, value: "https://chat.lab.internal" }
+            - name: WEBUI_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: open-webui, key: secret-key }
+          volumeMounts:
+            - { name: data, mountPath: /app/backend/data }
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 100m, memory: 768Mi }
+            limits: { memory: 1536Mi }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: open-webui-data }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: open-webui
+  namespace: assistant
+spec:
+  selector: { app: open-webui }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
