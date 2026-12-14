@@ -1,0 +1,39 @@
+# Daily copy of the local-path volume to the hypervisor's HDD. The pod lands on
+# the node that holds the volume. The NFS directory is created by Ansible.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: open-webui-backup
+  namespace: assistant
+spec:
+  schedule: "30 3 * * *"
+  timeZone: Europe/Lisbon
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          containers:
+            - name: backup
+              image: ghcr.io/open-webui/open-webui:v0.14.0
+              command: [python3, /scripts/backup.py]
+              volumeMounts:
+                - { name: data, mountPath: /app/backend/data }
+                - { name: backup, mountPath: /backup }
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { memory: 256Mi }
+          volumes:
+            - name: data
+              persistentVolumeClaim: { claimName: open-webui-data }
+            - name: backup
+              nfs: { server: 192.168.1.50, path: /srv/nfs/k8s/backups/open-webui }
+            - name: scripts
+              configMap: { name: open-webui-backup }
