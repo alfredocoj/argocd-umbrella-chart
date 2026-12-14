@@ -4,3 +4,8 @@ resources:
   - secret-key.yaml
   - open-webui.yaml
   - ingress.yaml
+  - backup.yaml
+configMapGenerator:
+  - name: open-webui-backup
+    namespace: assistant
+    files: [backup.py]
