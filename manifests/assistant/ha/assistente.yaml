@@ -1,104 +1,125 @@
-# Safety rules for the heater and the electric blanket. Change limits HERE.
-# Expects the Tuya plugs renamed to switch.aquecedor and switch.cobertor.
-# Do NOT expose those two switches to Assist: voice goes only through the
-# sentences below, which ask for confirmation.
+# Safety rules for the heaters and the electric blankets. Change limits HERE.
+# Do NOT expose any of these switches to Assist: voice goes only through the
+# sentences below. Blankets can never be turned on by voice.
+#   aquecedor um        switch.heater_1_socket
+#   aquecedor dois      switch.heater_2_socket
+#   aquecedor três      switch.warmer_socket
+#   aquecedor principal switch.main_warmer_socket
 
 input_number:
-  aquecedor_max_horas: { name: "Aquecedor: máximo de horas", min: 0.5, max: 4, step: 0.5, initial: 2 }
-  cobertor_max_horas: { name: "Cobertor: máximo de horas", min: 0.5, max: 2, step: 0.5, initial: 1 }
+  aquecedor_max_horas: { name: "Aquecedores: máximo de horas", min: 0.5, max: 4, step: 0.5, initial: 2 }
+  cobertor_max_horas: { name: "Cobertores: máximo de horas", min: 0.5, max: 2, step: 0.5, initial: 1 }
 
 # Turn on only after checking the plug rating against the appliance (2000 W needs 16 A).
 input_boolean:
-  aquecedor_tomada_verificada: { name: "Aquecedor: tomada verificada" }
-  cobertor_tomada_verificada: { name: "Cobertor: tomada verificada" }
+  aquecedor_um_tomada_verificada: { name: "Aquecedor um: tomada verificada" }
+  aquecedor_dois_tomada_verificada: { name: "Aquecedor dois: tomada verificada" }
+  aquecedor_tres_tomada_verificada: { name: "Aquecedor três: tomada verificada" }
+  aquecedor_principal_tomada_verificada: { name: "Aquecedor principal: tomada verificada" }
 
 timer:
-  confirmar_aquecedor: { duration: "00:00:30" }
-  confirmar_cobertor: { duration: "00:00:30" }
+  confirmar_um: { duration: "00:00:30" }
+  confirmar_dois: { duration: "00:00:30" }
+  confirmar_tres: { duration: "00:00:30" }
+  confirmar_principal: { duration: "00:00:30" }
 
 automation:
   - id: aquecedor_pedir
-    alias: "Aquecedor: pedido por voz"
+    alias: "Aquecedores: pedido por voz"
+    mode: queued
     triggers:
-      - { trigger: conversation, command: ["(liga|ligar|acende) o aquecedor"] }
+      - { trigger: conversation, command: ["(liga|ligar|acende) o aquecedor (um|1)"], id: um }
+      - { trigger: conversation, command: ["(liga|ligar|acende) o aquecedor (dois|2)"], id: dois }
+      - { trigger: conversation, command: ["(liga|ligar|acende) o aquecedor (três|tres|3)"], id: tres }
+      - { trigger: conversation, command: ["(liga|ligar|acende) o aquecedor principal"], id: principal }
     actions:
-      - if: "{{ is_state('input_boolean.aquecedor_tomada_verificada', 'on') }}"
+      - if: "{{ is_state('input_boolean.aquecedor_' ~ trigger.id ~ '_tomada_verificada', 'on') }}"
         then:
-          - { action: timer.start, target: { entity_id: timer.confirmar_aquecedor } }
-          - set_conversation_response: "Para confirmar, diz: confirmo o aquecedor."
+          - { action: timer.start, target: { entity_id: "timer.confirmar_{{ trigger.id }}" } }
+          - set_conversation_response: "Para confirmar, diz: confirmo o aquecedor {{ trigger.id | replace('tres', 'três') }}."
         else:
           - set_conversation_response: "Primeiro verifica a tomada e marca-a no painel."
 
   - id: aquecedor_confirmar
-    alias: "Aquecedor: confirmação"
+    alias: "Aquecedores: confirmação"
+    mode: queued
     triggers:
-      - { trigger: conversation, command: ["confirmo o aquecedor"] }
+      - { trigger: conversation, command: ["confirmo o aquecedor (um|1)"], id: um }
+      - { trigger: conversation, command: ["confirmo o aquecedor (dois|2)"], id: dois }
+      - { trigger: conversation, command: ["confirmo o aquecedor (três|tres|3)"], id: tres }
+      - { trigger: conversation, command: ["confirmo o aquecedor principal"], id: principal }
     actions:
-      - if: "{{ is_state('timer.confirmar_aquecedor', 'active') }}"
+      - if: "{{ is_state('timer.confirmar_' ~ trigger.id, 'active') }}"
         then:
-          - { action: timer.cancel, target: { entity_id: timer.confirmar_aquecedor } }
-          - { action: switch.turn_on, target: { entity_id: switch.aquecedor } }
+          - { action: timer.cancel, target: { entity_id: "timer.confirmar_{{ trigger.id }}" } }
+          - { action: switch.turn_on, target: { entity_id: "{% set e = {'um': 'switch.heater_1_socket', 'dois': 'switch.heater_2_socket', 'tres': 'switch.warmer_socket', 'principal': 'switch.main_warmer_socket'} %}{{ e[trigger.id] }}" } }
           - set_conversation_response: "Aquecedor ligado."
         else:
           - set_conversation_response: "Não há nenhum pedido à espera de confirmação."
 
-  - id: cobertor_pedir
-    alias: "Cobertor: pedido por voz"
+  - id: aquecimento_sem_nome
+    alias: "Aquecedores e cobertores: pedidos que não ligam nada"
     triggers:
-      - { trigger: conversation, command: ["(liga|ligar) o cobertor"] }
+      - { trigger: conversation, command: ["(liga|ligar|acende) [o|os] (aquecedor|aquecedores)"], id: aquecedor }
+      - { trigger: conversation, command: ["(liga|ligar) [o|os] (cobertor|cobertores) [{resto}]"], id: cobertor }
     actions:
-      - if: "{{ is_state('input_boolean.cobertor_tomada_verificada', 'on') }}"
-        then:
-          - { action: timer.start, target: { entity_id: timer.confirmar_cobertor } }
-          - set_conversation_response: "Para confirmar, diz: confirmo o cobertor."
-        else:
-          - set_conversation_response: "Primeiro verifica a tomada e marca-a no painel."
-
-  - id: cobertor_confirmar
-    alias: "Cobertor: confirmação"
-    triggers:
-      - { trigger: conversation, command: ["confirmo o cobertor"] }
-    actions:
-      - if: "{{ is_state('timer.confirmar_cobertor', 'active') }}"
-        then:
-          - { action: timer.cancel, target: { entity_id: timer.confirmar_cobertor } }
-          - { action: switch.turn_on, target: { entity_id: switch.cobertor } }
-          - set_conversation_response: "Cobertor ligado."
-        else:
-          - set_conversation_response: "Não há nenhum pedido à espera de confirmação."
+      - set_conversation_response: >-
+          {{ 'Os cobertores só se ligam à mão.' if trigger.id == 'cobertor'
+             else 'Qual aquecedor: um, dois, três ou principal?' }}
 
   - id: aquecimento_desligar
-    alias: "Aquecedor e cobertor: desligar por voz"
+    alias: "Aquecedores e cobertores: desligar por voz"
+    mode: queued
     triggers:
-      - { trigger: conversation, command: ["(desliga|desligar|apaga) o aquecedor"], id: aquecedor }
-      - { trigger: conversation, command: ["(desliga|desligar) o cobertor"], id: cobertor }
+      - { trigger: conversation, command: ["(desliga|desligar|apaga) o aquecedor (um|1)"], id: switch.heater_1_socket }
+      - { trigger: conversation, command: ["(desliga|desligar|apaga) o aquecedor (dois|2)"], id: switch.heater_2_socket }
+      - { trigger: conversation, command: ["(desliga|desligar|apaga) o aquecedor (três|tres|3)"], id: switch.warmer_socket }
+      - { trigger: conversation, command: ["(desliga|desligar|apaga) o aquecedor principal"], id: switch.main_warmer_socket }
+      - { trigger: conversation, command: ["(desliga|desligar|apaga) os aquecedores"], id: "switch.heater_1_socket,switch.heater_2_socket,switch.warmer_socket,switch.main_warmer_socket" }
+      - { trigger: conversation, command: ["(desliga|desligar|apaga) [o|os] (cobertor|cobertores) [{resto}]"], id: "switch.madalena_blanket_switch_1,switch.tirza_blanket_switch_1,switch.eva_blanket_switch_1" }
     actions:
-      - { action: switch.turn_off, target: { entity_id: "switch.{{ trigger.id }}" } }
+      - { action: switch.turn_off, target: { entity_id: "{{ trigger.id.split(',') }}" } }
       - set_conversation_response: "Desligado."
 
   # Checked every minute, so it also works for switches turned on from the app.
   - id: aquecimento_limite
-    alias: "Aquecedor e cobertor: desligar no limite"
+    alias: "Aquecedores e cobertores: desligar no limite"
     mode: queued
     triggers:
       - { trigger: time_pattern, minutes: "/1" }
     actions:
       - repeat:
-          for_each: [aquecedor, cobertor]
+          for_each:
+            - { entity: switch.heater_1_socket, limit: input_number.aquecedor_max_horas }
+            - { entity: switch.heater_2_socket, limit: input_number.aquecedor_max_horas }
+            - { entity: switch.warmer_socket, limit: input_number.aquecedor_max_horas }
+            - { entity: switch.main_warmer_socket, limit: input_number.aquecedor_max_horas }
+            - { entity: switch.madalena_blanket_switch_1, limit: input_number.cobertor_max_horas }
+            - { entity: switch.tirza_blanket_switch_1, limit: input_number.cobertor_max_horas }
+            - { entity: switch.eva_blanket_switch_1, limit: input_number.cobertor_max_horas }
           sequence:
             - if: >-
-                {% set s = states['switch.' ~ repeat.item] %}
+                {% set s = states[repeat.item.entity] %}
                 {{ s is not none and s.state == 'on' and
                    (now() - s.last_changed).total_seconds() >=
-                   states('input_number.' ~ repeat.item ~ '_max_horas') | float(1) * 3600 }}
+                   states(repeat.item.limit) | float(1) * 3600 }}
               then:
-                - { action: switch.turn_off, target: { entity_id: "switch.{{ repeat.item }}" } }
+                - { action: switch.turn_off, target: { entity_id: "{{ repeat.item.entity }}" } }
 
   # Safe state after a restart or power cut.
   - id: aquecimento_arranque
-    alias: "Aquecedor e cobertor: desligados no arranque"
+    alias: "Aquecedores e cobertores: desligados no arranque"
     triggers:
       - { trigger: homeassistant, event: start }
     actions:
       - delay: "00:01:00"
-      - { action: switch.turn_off, target: { entity_id: [switch.aquecedor, switch.cobertor] } }
+      - action: switch.turn_off
+        target:
+          entity_id:
+            - switch.heater_1_socket
+            - switch.heater_2_socket
+            - switch.warmer_socket
+            - switch.main_warmer_socket
+            - switch.madalena_blanket_switch_1
+            - switch.tirza_blanket_switch_1
+            - switch.eva_blanket_switch_1
