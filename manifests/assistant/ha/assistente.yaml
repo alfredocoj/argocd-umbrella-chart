@@ -1,5 +1,5 @@
 # Safety rules for the heater and the electric blanket. Change limits HERE.
-# Expects the Tuya plugs renamed to switch.aquecedor and switch.cobertor.
+# Plugs: switch.heater_2_socket (aquecedor), switch.eva_blanket_switch_1 (cobertor).
 # Do NOT expose those two switches to Assist: voice goes only through the
 # sentences below, which ask for confirmation.
 
@@ -37,7 +37,7 @@ automation:
       - if: "{{ is_state('timer.confirmar_aquecedor', 'active') }}"
         then:
           - { action: timer.cancel, target: { entity_id: timer.confirmar_aquecedor } }
-          - { action: switch.turn_on, target: { entity_id: switch.aquecedor } }
+          - { action: switch.turn_on, target: { entity_id: switch.heater_2_socket } }
           - set_conversation_response: "Aquecedor ligado."
         else:
           - set_conversation_response: "Não há nenhum pedido à espera de confirmação."
@@ -62,7 +62,7 @@ automation:
       - if: "{{ is_state('timer.confirmar_cobertor', 'active') }}"
         then:
           - { action: timer.cancel, target: { entity_id: timer.confirmar_cobertor } }
-          - { action: switch.turn_on, target: { entity_id: switch.cobertor } }
+          - { action: switch.turn_on, target: { entity_id: switch.eva_blanket_switch_1 } }
           - set_conversation_response: "Cobertor ligado."
         else:
           - set_conversation_response: "Não há nenhum pedido à espera de confirmação."
@@ -70,10 +70,10 @@ automation:
   - id: aquecimento_desligar
     alias: "Aquecedor e cobertor: desligar por voz"
     triggers:
-      - { trigger: conversation, command: ["(desliga|desligar|apaga) o aquecedor"], id: aquecedor }
-      - { trigger: conversation, command: ["(desliga|desligar) o cobertor"], id: cobertor }
+      - { trigger: conversation, command: ["(desliga|desligar|apaga) o aquecedor"], id: switch.heater_2_socket }
+      - { trigger: conversation, command: ["(desliga|desligar) o cobertor"], id: switch.eva_blanket_switch_1 }
     actions:
-      - { action: switch.turn_off, target: { entity_id: "switch.{{ trigger.id }}" } }
+      - { action: switch.turn_off, target: { entity_id: "{{ trigger.id }}" } }
       - set_conversation_response: "Desligado."
 
   # Checked every minute, so it also works for switches turned on from the app.
@@ -84,15 +84,17 @@ automation:
       - { trigger: time_pattern, minutes: "/1" }
     actions:
       - repeat:
-          for_each: [aquecedor, cobertor]
+          for_each:
+            - { entity: switch.heater_2_socket, limit: input_number.aquecedor_max_horas }
+            - { entity: switch.eva_blanket_switch_1, limit: input_number.cobertor_max_horas }
           sequence:
             - if: >-
-                {% set s = states['switch.' ~ repeat.item] %}
+                {% set s = states[repeat.item.entity] %}
                 {{ s is not none and s.state == 'on' and
                    (now() - s.last_changed).total_seconds() >=
-                   states('input_number.' ~ repeat.item ~ '_max_horas') | float(1) * 3600 }}
+                   states(repeat.item.limit) | float(1) * 3600 }}
               then:
-                - { action: switch.turn_off, target: { entity_id: "switch.{{ repeat.item }}" } }
+                - { action: switch.turn_off, target: { entity_id: "{{ repeat.item.entity }}" } }
 
   # Safe state after a restart or power cut.
   - id: aquecimento_arranque
@@ -101,4 +103,4 @@ automation:
       - { trigger: homeassistant, event: start }
     actions:
       - delay: "00:01:00"
-      - { action: switch.turn_off, target: { entity_id: [switch.aquecedor, switch.cobertor] } }
+      - { action: switch.turn_off, target: { entity_id: [switch.heater_2_socket, switch.eva_blanket_switch_1] } }
