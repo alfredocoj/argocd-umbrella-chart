@@ -13,4 +13,4 @@ configMapGenerator:
     files: [backup.py]
   - name: home-assistant-seed
     namespace: assistant
-    files: [ha/configuration.yaml, ha/assistente.yaml]
+    files: [ha/configuration.yaml, ha/assistente.yaml, ha/http-proxy.py]
