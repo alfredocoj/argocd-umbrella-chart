@@ -32,6 +32,15 @@ spec:
           volumeMounts:
             - { name: config, mountPath: /config }
             - { name: seed, mountPath: /seed }
+        - name: trust-proxy
+          image: ghcr.io/home-assistant/home-assistant:2026.12.2
+          command: [python3, /seed/http-proxy.py]
+          env:
+            # The k3s pod network, where Traefik runs
+            - { name: TRUSTED_PROXIES, value: 10.42.0.0/16 }
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: seed, mountPath: /seed }
       containers:
         - name: home-assistant
           image: ghcr.io/home-assistant/home-assistant:2026.12.2
