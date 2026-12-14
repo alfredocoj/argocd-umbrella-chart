@@ -41,6 +41,9 @@ spec:
             - { name: RAG_EMBEDDING_ENGINE, value: ollama }
             - { name: RAG_EMBEDDING_MODEL, value: nomic-embed-text }
             - { name: RAG_OLLAMA_BASE_URL, value: "http://192.168.1.70:11434" }
+            # Put the retrieved text in the prompt. The default ("native") expects
+            # the model to call search tools, which the 4B model does not do.
+            - { name: DEFAULT_MODEL_PARAMS, value: '{"function_calling": "legacy"}' }
             - { name: ENABLE_API_KEYS, value: "true" }
             - { name: OFFLINE_MODE, value: "true" }
             - { name: WEBUI_URL, value: "https://chat.lab.internal" }
