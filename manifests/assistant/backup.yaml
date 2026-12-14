@@ -37,3 +37,45 @@ spec:
               nfs: { server: 192.168.1.50, path: /srv/nfs/k8s/backups/open-webui }
             - name: scripts
               configMap: { name: open-webui-backup }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: home-assistant-backup
+  namespace: assistant
+spec:
+  schedule: "45 3 * * *"
+  timeZone: Europe/Lisbon
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          containers:
+            - name: backup
+              image: ghcr.io/home-assistant/home-assistant:2026.12.2
+              command: [python3, /scripts/backup.py]
+              env:
+                - { name: BACKUP_NAME, value: home-assistant }
+                - { name: BACKUP_DATA, value: /config }
+                - { name: BACKUP_DBS, value: home-assistant_v2.db }
+              volumeMounts:
+                - { name: data, mountPath: /config }
+                - { name: backup, mountPath: /backup }
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { memory: 256Mi }
+          volumes:
+            - name: data
+              persistentVolumeClaim: { claimName: home-assistant-config }
+            - name: backup
+              nfs: { server: 192.168.1.50, path: /srv/nfs/k8s/backups/open-webui }
+            - name: scripts
+              configMap: { name: open-webui-backup }
