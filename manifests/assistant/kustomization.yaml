@@ -5,7 +5,12 @@ resources:
   - open-webui.yaml
   - ingress.yaml
   - backup.yaml
+  - home-assistant.yaml
+  - voice.yaml
 configMapGenerator:
   - name: open-webui-backup
     namespace: assistant
     files: [backup.py]
+  - name: home-assistant-seed
+    namespace: assistant
+    files: [ha/configuration.yaml, ha/assistente.yaml]

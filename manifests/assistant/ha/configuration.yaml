@@ -1,0 +1,9 @@
+# Written once, on first start. After that Home Assistant owns this file.
+default_config:
+homeassistant:
+  time_zone: Europe/Lisbon
+  packages: !include_dir_named packages
+# Behind Traefik. Home Assistant imports this block into its own settings.
+http:
+  use_x_forwarded_for: true
+  trusted_proxies: [10.42.0.0/16]

@@ -1,0 +1,90 @@
+# Home Assistant. Integrations (Tuya, Ollama, Wyoming) are added in its UI.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: home-assistant-config
+  namespace: assistant
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: { requests: { storage: 5Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: home-assistant
+  namespace: assistant
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: home-assistant }
+  template:
+    metadata:
+      labels: { app: home-assistant }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      initContainers:
+        - name: seed-config
+          image: ghcr.io/home-assistant/home-assistant:2026.12.2
+          command: [sh, -c, "test -f /config/configuration.yaml || cp /seed/configuration.yaml /config/"]
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: seed, mountPath: /seed }
+      containers:
+        - name: home-assistant
+          image: ghcr.io/home-assistant/home-assistant:2026.12.2
+          ports:
+            - { name: http, containerPort: 8123 }
+          env:
+            - { name: TZ, value: Europe/Lisbon }
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: seed, mountPath: /config/packages/assistente.yaml, subPath: assistente.yaml, readOnly: true }
+          startupProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket: { port: http }
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+            limits: { memory: 1536Mi }
+      volumes:
+        - name: config
+          persistentVolumeClaim: { claimName: home-assistant-config }
+        - name: seed
+          configMap: { name: home-assistant-seed }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: home-assistant
+  namespace: assistant
+spec:
+  selector: { app: home-assistant }
+  ports:
+    - { name: http, port: 8123, targetPort: http }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: home-assistant
+  namespace: assistant
+  annotations:
+    cert-manager.io/cluster-issuer: lab-ca
+spec:
+  tls:
+    - hosts: [ha.lab.internal]
+      secretName: ha-tls
+  rules:
+    - host: ha.lab.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: home-assistant
+                port: { number: 8123 }
