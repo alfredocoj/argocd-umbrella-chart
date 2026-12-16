@@ -45,7 +45,8 @@ spec:
             # the model to call search tools, which the 4B model does not do.
             - { name: DEFAULT_MODEL_PARAMS, value: '{"function_calling": "legacy"}' }
             - { name: ENABLE_API_KEYS, value: "true" }
-            - { name: OFFLINE_MODE, value: "true" }
+            - { name: OFFLINE_MODE, value: "false" }
+            - { name: WHISPER_MODEL, value: "small" }
             - { name: WEBUI_URL, value: "https://chat.lab.internal" }
             - name: WEBUI_SECRET_KEY
               valueFrom:

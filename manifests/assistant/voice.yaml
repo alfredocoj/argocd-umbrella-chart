@@ -29,7 +29,7 @@ spec:
       containers:
         - name: whisper
           image: rhasspy/wyoming-whisper:3.12.0
-          args: [--model, base-int8, --language, pt]
+          args: [--model, small-int8]
           ports: [{ containerPort: 10300 }]
           volumeMounts: [{ name: models, mountPath: /data, subPath: whisper }]
           resources:
