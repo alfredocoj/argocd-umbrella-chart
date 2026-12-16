@@ -2,4 +2,6 @@
 default_config:
 homeassistant:
   time_zone: Europe/Lisbon
+  # LAN address the voice satellite downloads the spoken answers from (service home-assistant-lan).
+  internal_url: http://192.168.1.61:8123
   packages: !include_dir_named packages
