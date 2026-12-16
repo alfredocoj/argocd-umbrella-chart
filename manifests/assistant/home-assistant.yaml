@@ -76,6 +76,22 @@ spec:
   ports:
     - { name: http, port: 8123, targetPort: http }
 ---
+# Plain HTTP on the LAN for the Jetson voice satellite, which downloads the spoken answers from here.
+# It cannot resolve ha.lab.internal or trust the lab CA. Set this URL as the local network URL in
+# Home Assistant. Browsers should keep using https://ha.lab.internal.
+apiVersion: v1
+kind: Service
+metadata:
+  name: home-assistant-lan
+  namespace: assistant
+  annotations:
+    io.cilium/lb-ipam-ips: 192.168.1.61
+spec:
+  type: LoadBalancer
+  selector: { app: home-assistant }
+  ports:
+    - { name: http, port: 8123, targetPort: http }
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
