@@ -81,6 +81,30 @@ automation:
       - { action: switch.turn_off, target: { entity_id: "{{ trigger.id.split(',') }}" } }
       - set_conversation_response: "Desligado."
 
+  # Read only. Answers without the language model, in Portuguese or English.
+  - id: temperatura_sala
+    alias: "Temperatura da sala: pergunta por voz"
+    triggers:
+      - trigger: conversation
+        command:
+          - "[qual é a] temperatura [da|na] (sala|casa|living room) [?]"
+          - "temperatura"
+        id: pt
+      - trigger: conversation
+        command:
+          - "[what is the|what's the] temperature [in the] (living room|house) [?]"
+        id: en
+    actions:
+      - set_conversation_response: >-
+          {% set t = states('sensor.formaldehyde_detector_temperature') %}
+          {% if t in ['unknown', 'unavailable'] %}
+            {{ 'The sensor is not available.' if trigger.id == 'en' else 'O sensor não está disponível.' }}
+          {% elif trigger.id == 'en' %}
+            The living room is at {{ t }} degrees.
+          {% else %}
+            A sala está a {{ t }} graus.
+          {% endif %}
+
   # Checked every minute, so it also works for switches turned on from the app.
   - id: aquecimento_limite
     alias: "Aquecedores e cobertores: desligar no limite"
